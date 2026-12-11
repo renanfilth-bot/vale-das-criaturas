@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<meta name="theme-color" content="#10231b" />
+<title>Vale das Criaturas — EXP19.2.1</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10231b;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}#hud{position:fixed;inset:0;pointer-events:none;color:#f2f4e9;text-shadow:0 2px 8px #07130dcc}.top{position:absolute;top:env(safe-area-inset-top,12px);left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.brand{font-weight:750;letter-spacing:.04em;font-size:13px}.sub{font-size:11px;opacity:.78;margin-top:3px}.pill{background:#0c1d17bb;border:1px solid #d5e6c633;border-radius:99px;padding:7px 11px;font-size:11px;backdrop-filter:blur(8px)}#hint{position:absolute;left:50%;top:62px;transform:translateX(-50%);font-size:11px;background:#0c1d17aa;border:1px solid #d5e6c633;border-radius:99px;padding:7px 12px;white-space:nowrap;max-width:90vw;text-align:center}#controls{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 18px;pointer-events:auto}.pad{width:142px;height:142px;position:relative;border-radius:50%;background:radial-gradient(circle,#b6c99a30 0 34%,#14291f9c 36% 68%,#dcebd52b 70% 72%,#0c1d17a8 74%);border:1px solid #e2efdb66;box-shadow:0 8px 26px #0005;touch-action:none;backdrop-filter:blur(8px);display:grid;place-items:center}.stick-knob{width:58px;height:58px;border-radius:50%;background:linear-gradient(145deg,#b8d18c,#527849);border:2px solid #eaf5d7aa;box-shadow:0 5px 16px #0007;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}.stick-center{width:10px;height:10px;border-radius:50%;background:#edf5d7aa;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}.ctrl{border:1px solid #e2efdb55;background:#0c1d17b8;color:#f5f5e9;border-radius:15px;font-size:19px;font-weight:650;backdrop-filter:blur(8px);box-shadow:0 5px 18px #0004;touch-action:none}.ctrl:active,.ctrl.on{background:#8cae68bb}.actions{display:flex;gap:9px;align-items:end}.action{width:62px;height:62px;border-radius:50%;font-size:11px;line-height:1.15}.action small{display:block;font-size:9px;opacity:.8;margin-top:3px}#loading{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#31533b,#10231b);color:#f2f4e9;font-size:14px;letter-spacing:.04em;transition:opacity .5s}#loading.hide{opacity:0;pointer-events:none}@media(min-width:800px){#controls{padding:0 30px 24px}.pad{width:156px;height:156px}.stick-knob{width:64px;height:64px}.action{width:70px;height:70px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="top"><div><div class="brand">VALE DAS CRIATURAS</div><div class="sub">EXP19.2.1 · VISUAL E CONTROLE ANALÓGICO</div></div><div class="pill" id="state">Exploração · Floresta inicial</div></div>
+ <div id="hint">Direcional analógico: afaste do centro para acelerar · arraste a tela para girar a câmera</div>
+ <div id="controls">
+  <div class="pad" id="joystick" aria-label="Direcional analógico"><div class="stick-center"></div><div class="stick-knob" id="stickKnob"></div></div>
+  <div class="actions"><button class="ctrl action" id="climb">ESCALAR<small>árvore</small></button><button class="ctrl action" id="jump">SALTAR<small>impulso</small></button><button class="ctrl action" id="glide">PLANAR<small>folhas</small></button></div>
+ </div>
+</div>
+<div id="loading">Preparando a floresta aprimorada…</div>
+<script type="module">
+import * as THREE from 'three';
+const host=document.querySelector('#game');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9dbb9a);scene.fog=new THREE.FogExp2(0x9dbb9a,.018);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,180);camera.position.set(0,5,10);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdff1df,0x34452c,2.0));const sun=new THREE.DirectionalLight(0xffe6bf,2.5);sun.position.set(-12,20,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-22;sun.shadow.camera.right=22;sun.shadow.camera.top=22;sun.shadow.camera.bottom=-22;scene.add(sun);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+// Texturas procedurais: solo orgânico e casca com relevo, sem arquivos externos.
+function canvasTexture(draw,size=512){const c=document.createElement('canvas');c.width=c.height=size;const ctx=c.getContext('2d');draw(ctx,size);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;}
+const groundTex=canvasTexture((ctx,n)=>{ctx.fillStyle='#526d43';ctx.fillRect(0,0,n,n);for(let i=0;i<26000;i++){const x=Math.random()*n,y=Math.random()*n,r=Math.random()*3+.4;ctx.fillStyle=['#718653','#354f35','#87915a','#405d39','#9b9862'][i%5];ctx.globalAlpha=.12+Math.random()*.22;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;for(let i=0;i<180;i++){ctx.strokeStyle='#293f2d';ctx.globalAlpha=.22;ctx.lineWidth=1;ctx.beginPath();let x=Math.random()*n,y=Math.random()*n;ctx.moveTo(x,y);ctx.lineTo(x+Math.random()*12-6,y+Math.random()*12-6);ctx.stroke()}ctx.globalAlpha=1;});groundTex.repeat.set(18,18);
+const barkTex=canvasTexture((ctx,n)=>{ctx.fillStyle='#59402d';ctx.fillRect(0,0,n,n);for(let i=0;i<600;i++){let x=Math.random()*n,w=1+Math.random()*5;ctx.fillStyle=['#302a20','#806044','#9a7650','#3b3328'][i%4];ctx.globalAlpha=.25+Math.random()*.35;ctx.fillRect(x,0,w,n)}ctx.globalAlpha=1;for(let i=0;i<90;i++){ctx.strokeStyle='#2e2a21';ctx.globalAlpha=.25;ctx.lineWidth=1+Math.random()*2;let x=Math.random()*n;ctx.beginPath();ctx.moveTo(x,Math.random()*n);ctx.bezierCurveTo(x-8, n*.3,x+8,n*.7,x+Math.random()*5,n);ctx.stroke()}ctx.globalAlpha=1;});barkTex.repeat.set(1,2);
+const groundMat=new THREE.MeshStandardMaterial({map:groundTex,color:0xffffff,roughness:1});const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180),groundMat);ground.rotation.x=-Math.PI/2;ground.position.y=-.08;ground.receiveShadow=true;scene.add(ground);
+// Manchas de musgo e pequenas touceiras quebram a repetição do terreno.
+for(let i=0;i<280;i++){let x=(Math.random()-.5)*78,z=(Math.random()-.5)*78;if(Math.hypot(x,z)<5)continue;let m=new THREE.Mesh(new THREE.CircleGeometry(.15+Math.random()*.48,9),mat([0x587a45,0x71864b,0x3c633f,0x8b9553][i%4]));m.rotation.x=-Math.PI/2;m.position.set(x,.008,z);m.scale.set(1+Math.random()*2,1,1+Math.random()*2);scene.add(m)}
+const treeColliders=[];const barkMat=new THREE.MeshStandardMaterial({map:barkTex,color:0xffffff,roughness:1});const leafMats=[mat(0x244d32),mat(0x315f38),mat(0x426f3f),mat(0x557e48),mat(0x6d8d50)];
+function tree(x,z,s=1){const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(s);const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.28,.48,5.1,12,5),barkMat);trunk.position.y=2.55;trunk.castShadow=true;trunk.receiveShadow=true;g.add(trunk);
+// raízes expostas e galhos principais
+for(let a=0;a<5;a++){let ang=a*Math.PI*2/5;const root=new THREE.Mesh(new THREE.CylinderGeometry(.045,.22,1.15,7),barkMat);root.position.set(Math.cos(ang)*.42,.28,Math.sin(ang)*.42);root.rotation.z=Math.cos(ang)*-.45;root.rotation.x=Math.sin(ang)*.45;root.castShadow=true;g.add(root);}
+for(let j=0;j<4;j++){let ang=j*Math.PI*.5+.4;const branch=new THREE.Mesh(new THREE.CylinderGeometry(.07,.16,1.65,8),barkMat);branch.position.set(Math.cos(ang)*.62,3.65,Math.sin(ang)*.62);branch.rotation.z=Math.cos(ang)*-.75;branch.rotation.x=Math.sin(ang)*.75;branch.castShadow=true;g.add(branch)}
+// copa em camadas, com volumes orgânicos sobrepostos
+for(let j=0;j<17;j++){const r=.95+Math.random()*.8;const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(r,2),leafMats[j%leafMats.length]);crown.position.set((Math.random()-.5)*2.3,4.2+Math.random()*2.0,(Math.random()-.5)*2.3);crown.scale.set(1.05,.82,1);crown.castShadow=true;g.add(crown)}
+scene.add(g);treeColliders.push({x,z,r:.72*s,group:g});return g}
+
+for(let i=0;i<58;i++){let a=Math.random()*Math.PI*2,r=7+Math.random()*28;tree(Math.cos(a)*r,Math.sin(a)*r,.75+Math.random()*.8)}
+// gramíneas em pequenos grupos, com variação de altura e cor
+const grassMats=[mat(0x597c42),mat(0x78934d),mat(0x3e6840)];for(let i=0;i<460;i++){let x=(Math.random()-.5)*70,z=(Math.random()-.5)*70;if(Math.hypot(x,z)<4)continue;let clump=new THREE.Group();clump.position.set(x,0,z);for(let j=0;j<4;j++){let blade=new THREE.Mesh(new THREE.ConeGeometry(.055+Math.random()*.035,.35+Math.random()*.42,5),grassMats[(i+j)%3]);blade.position.set((Math.random()-.5)*.22,.18, (Math.random()-.5)*.22);blade.rotation.z=(Math.random()-.5)*.45;blade.castShadow=true;clump.add(blade)}scene.add(clump)}
+// fallen log and stones
+const log=new THREE.Mesh(new THREE.CylinderGeometry(.35,.42,5,9),barkMat);log.rotation.z=Math.PI/2;log.position.set(-4,.42,-3);log.castShadow=true;scene.add(log);
+for(let i=0;i<18;i++){let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.25+Math.random()*.45,0),mat(0x777d68));rock.position.set((Math.random()-.5)*24,.1,(Math.random()-.5)*24);rock.scale.y=.65;rock.castShadow=true;scene.add(rock)}
+// Original plant-squirrel creature: compact quadruped, leafy mantle and curled bushy tail
+const creature=new THREE.Group();scene.add(creature);const fur=mat(0x9a7046),belly=mat(0xd5bd8b),dark=mat(0x4b3829),leaf=mat(0x477b43),leafLight=mat(0x80a95a),eye= new THREE.MeshStandardMaterial({color:0x171b13,roughness:.2});
+function ell(parent,m,x,y,z,sx,sy,sz){let o=new THREE.Mesh(new THREE.SphereGeometry(1,18,14),m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+ell(creature,fur,0,.95,0,.72,.57,1.05);ell(creature,belly,0,.72,.53,.48,.36,.57);ell(creature,fur,0,1.43,-.48,.53,.52,.55);
+// focinho, nariz, bochechas e brilho dos olhos
+ell(creature,belly,0,1.31,.02,.31,.22,.34);ell(creature,dark,0,1.37,.3,.09,.06,.08);
+const glint=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0x333333,roughness:.15});
+for(let side of [-1,1]){ell(creature,belly,side*.27,1.24,.18,.16,.13,.15);ell(creature,glint,side*.205,1.545,.295,.022,.026,.018)}
+// pequenas mechas de pelo nas laterais e no peito
+for(let i=0;i<9;i++){let a=(i/8-.5)*1.7;let tuft=ell(creature,i%3?fur:belly,Math.sin(a)*.42,.82+Math.cos(a)*.16,.52,.075,.18,.09);tuft.rotation.z=-a*.45;}
+for(let side of [-1,1]){ell(creature,fur,side*.37,1.83,-.62,.2,.31,.16);ell(creature,belly,side*.37,1.84,-.61,.11,.19,.08);ell(creature,eye,side*.2,1.51,.25,.075,.085,.055);ell(creature,fur,side*.47,.67,.52,.19,.36,.22);ell(creature,dark,side*.48,.42,.58,.2,.09,.25);ell(creature,fur,side*.48,.68,-.65,.2,.36,.22);ell(creature,dark,side*.48,.42,-.69,.2,.09,.25)}
+// large leafy tail, curled upward behind the body
+const tail=ell(creature,fur,0,1.48,-1.25,.55,.82,.43);tail.rotation.x=-.35;tail.rotation.z=-.22;
+for(let i=0;i<13;i++){let a=i/13*Math.PI*2;let l=ell(creature,i%3?leaf:leafLight,Math.cos(a)*.37,1.55+Math.sin(a)*.62,-1.42,.16,.38,.07);l.rotation.z=-Math.cos(a)*.8;l.rotation.x=.25}
+// leaf patagium folded along flanks; expands when gliding
+const membranes=[];for(let side of [-1,1]){let geo=new THREE.ShapeGeometry(new THREE.Shape().moveTo(0,0).quadraticCurveTo(.45,.25,1.1,0).quadraticCurveTo(.72,-.45,0,0));let wing=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x67934e,side:THREE.DoubleSide,roughness:.8,transparent:true,opacity:.9}));wing.position.set(side*.35,1.05,-.05);wing.rotation.y=side*.15;wing.scale.set(.22,.3,.22);creature.add(wing);membranes.push({wing,side})}
+creature.position.set(0,0,2);
+// distant ridge silhouettes
+for(let i=0;i<9;i++){let hill=new THREE.Mesh(new THREE.ConeGeometry(8+Math.random()*5,5+Math.random()*5,7),mat(0x718c70));hill.position.set((i-4)*13,-1,-48-Math.random()*8);scene.add(hill)}
+const stick={x:0,y:0,magnitude:0,active:false};
+let velocityY=0,gliding=false,onGround=true,walkT=0;
+const maxSpeed=6.4;
+// Câmera orbital: arraste para girar, incline para olhar o alto/solo e use pinça para zoom.
+let cameraYaw=0,cameraPitch=.22,cameraDistance=8.5;
+const cameraTarget=new THREE.Vector3();
+let dragPointer=null,lastX=0,lastY=0,pinchStart=null;
+const canvas=renderer.domElement;
+canvas.style.touchAction='none';
+canvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch' && dragPointer!==null){return;}
+ dragPointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{
+ if(dragPointer!==e.pointerId||activeTouches.size>1)return;
+ const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;
+ cameraYaw-=dx*.006;cameraPitch=THREE.MathUtils.clamp(cameraPitch+dy*.0045,-.22,1.0);
+});
+function endDrag(e){if(dragPointer===e.pointerId)dragPointer=null;}
+canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);canvas.addEventListener('lostpointercapture',endDrag);
+canvas.addEventListener('wheel',e=>{cameraDistance=THREE.MathUtils.clamp(cameraDistance+e.deltaY*.008,4.5,13);},{passive:true});
+// Pinça de zoom para telas sensíveis ao toque.
+const activeTouches=new Map();
+canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){activeTouches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(activeTouches.size===2){const a=[...activeTouches.values()];pinchStart=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}}});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&activeTouches.has(e.pointerId)){activeTouches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(activeTouches.size===2){const a=[...activeTouches.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(pinchStart!==null){cameraDistance=THREE.MathUtils.clamp(cameraDistance-(d-pinchStart)*.025,4.5,13);}pinchStart=d;}}});
+function touchEnd(e){activeTouches.delete(e.pointerId);if(activeTouches.size<2)pinchStart=null;}canvas.addEventListener('pointerup',touchEnd);canvas.addEventListener('pointercancel',touchEnd);
+// Direcional analógico: distância do centro determina intensidade/velocidade.
+const joystick=document.querySelector('#joystick'),stickKnob=document.querySelector('#stickKnob');let stickPointer=null;const stickRadius=53;
+function updateStick(e){const r=joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy,d=Math.hypot(dx,dy),k=Math.min(1,d/stickRadius);if(d>0){dx=dx/d*k;dy=dy/d*k;}stick.x=dx;stick.y=dy;stick.magnitude=k;stick.active=k>.06;stickKnob.style.transform=`translate(calc(-50% + ${dx*stickRadius}px),calc(-50% + ${dy*stickRadius}px))`;}
+function resetStick(){stickPointer=null;stick.x=0;stick.y=0;stick.magnitude=0;stick.active=false;stickKnob.style.transform='translate(-50%,-50%)';}
+joystick.addEventListener('pointerdown',e=>{e.preventDefault();stickPointer=e.pointerId;joystick.setPointerCapture(e.pointerId);updateStick(e)});joystick.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)updateStick(e)});for(const ev of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(ev,e=>{if(e.pointerId===stickPointer)resetStick()});
+let keyMove={x:0,y:0};const keyMap={KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]};
+addEventListener('keydown',e=>{if(keyMap[e.code]){keyMove.x=keyMap[e.code][0]||keyMove.x;keyMove.y=keyMap[e.code][1]||keyMove.y;if(e.code==='KeyA'||e.code==='ArrowLeft')keyMove.x=-1;if(e.code==='KeyD'||e.code==='ArrowRight')keyMove.x=1;if(e.code==='KeyW'||e.code==='ArrowUp')keyMove.y=-1;if(e.code==='KeyS'||e.code==='ArrowDown')keyMove.y=1;}if(e.code==='Space')jump();if(e.code==='KeyE')toggleClimb()});
+addEventListener('keyup',e=>{if(keyMap[e.code]){if(e.code==='KeyA'||e.code==='ArrowLeft'||e.code==='KeyD'||e.code==='ArrowRight')keyMove.x=0;if(e.code==='KeyW'||e.code==='ArrowUp'||e.code==='KeyS'||e.code==='ArrowDown')keyMove.y=0}});
+let climbing=false,climbTree=null,climbAngle=0;
+const climbButton=document.querySelector('#climb');
+function nearestTree(){let best=null,bd=Infinity;for(const t of treeColliders){const d=Math.hypot(creature.position.x-t.x,creature.position.z-t.z);if(d<bd){bd=d;best=t;}}return bd<1.8?best:null;}
+function toggleClimb(){
+ if(climbing){climbing=false;climbTree=null;onGround=false;velocityY=1.8;climbButton.innerHTML='ESCALAR<small>árvore</small>';document.querySelector('#state').textContent='Salto · saindo do tronco';return;}
+ if(!onGround)return;const t=nearestTree();if(!t){document.querySelector('#hint').textContent='Chegue perto de um tronco para escalar';return;}
+ climbing=true;climbTree=t;climbAngle=Math.atan2(creature.position.z-t.z,creature.position.x-t.x);gliding=false;velocityY=0;onGround=false;creature.position.x=t.x+Math.cos(climbAngle)*(t.r+.52);creature.position.z=t.z+Math.sin(climbAngle)*(t.r+.52);creature.rotation.y=Math.atan2(-Math.cos(climbAngle),-Math.sin(climbAngle));climbButton.innerHTML='DESCER<small>do tronco</small>';document.querySelector('#state').textContent='Escalando · tronco';
+}
+climbButton.addEventListener('pointerdown',e=>{e.preventDefault();toggleClimb()});
+function jump(){if(climbing){toggleClimb();return;}if(onGround){velocityY=7.1;onGround=false;gliding=false;document.querySelector('#state').textContent='Salto · no ar'}}
+document.querySelector('#jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+document.querySelector('#glide').addEventListener('pointerdown',e=>{e.preventDefault();if(!onGround&&!climbing){gliding=!gliding;document.querySelector('#state').textContent=gliding?'Planeio · folhas abertas':'Queda livre'}});
+function resolveTreeCollisions(x,z){
+ for(const t of treeColliders){if(climbing&&t===climbTree)continue;let dx=x-t.x,dz=z-t.z,d=Math.hypot(dx,dz),min=t.r+.48;if(d<min){if(d<.0001){dx=1;dz=0;d=1;}const k=min/d;x=t.x+dx*k;z=t.z+dz*k;}}
+ return {x:THREE.MathUtils.clamp(x,-43,43),z:THREE.MathUtils.clamp(z,-43,43)};
+}
+const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.035);
+ const moveX=stick.active?stick.x:keyMove.x,moveZ=stick.active?stick.y:keyMove.y;const movePower=stick.active?stick.magnitude:(Math.hypot(moveX,moveZ)>0?1:0);
+ if(climbing&&climbTree){
+  // Frente/trás sobem e descem; esquerda/direita contornam o tronco.
+  creature.position.y=THREE.MathUtils.clamp(creature.position.y+(-moveZ)*movePower*3.0*dt,.45,5.65);
+  climbAngle+=moveX*movePower*1.7*dt;creature.position.x=climbTree.x+Math.cos(climbAngle)*(climbTree.r+.52);creature.position.z=climbTree.z+Math.sin(climbAngle)*(climbTree.r+.52);
+  creature.rotation.y=Math.atan2(-Math.cos(climbAngle),-Math.sin(climbAngle));
+  if(creature.position.y>=5.62){document.querySelector('#state').textContent='Topo da árvore · pronto para saltar';}
+ }else{
+  // Movimento relativo à orientação horizontal da câmera.
+  const forward=new THREE.Vector3(Math.sin(cameraYaw),0,Math.cos(cameraYaw));
+  const right=new THREE.Vector3(Math.cos(cameraYaw),0,-Math.sin(cameraYaw));
+  let dir=forward.multiplyScalar(-moveZ).add(right.multiplyScalar(moveX));
+  if(dir.lengthSq()>0){dir.normalize();const currentSpeed=maxSpeed*movePower;let nx=creature.position.x+dir.x*currentSpeed*dt,nz=creature.position.z+dir.z*currentSpeed*dt;const safe=resolveTreeCollisions(nx,nz);creature.position.x=safe.x;creature.position.z=safe.z;creature.rotation.y=Math.atan2(dir.x,dir.z);walkT+=dt*(7+currentSpeed*1.3);if(onGround)creature.position.y=Math.abs(Math.sin(walkT))*.035;}
+  if(!onGround){velocityY+=(gliding?-3.0:-15.5)*dt;if(gliding)velocityY=Math.max(velocityY,-2.1);creature.position.y+=velocityY*dt;if(creature.position.y<=0){creature.position.y=0;velocityY=0;onGround=true;gliding=false;document.querySelector('#state').textContent='Exploração · Floresta inicial';}}
+ }
+ membranes.forEach(({wing,side})=>{let target=gliding?1:.22;wing.scale.x=THREE.MathUtils.lerp(wing.scale.x,target,dt*5);wing.scale.y=THREE.MathUtils.lerp(wing.scale.y,gliding?.85:.3,dt*5);wing.scale.z=THREE.MathUtils.lerp(wing.scale.z,gliding?.8:.22,dt*5);wing.position.x=side*(gliding?.62:.35)});
+ const targetY=creature.position.y+1.15;cameraTarget.set(creature.position.x,targetY,creature.position.z);
+ const horizontal=Math.cos(cameraPitch)*cameraDistance,vertical=Math.sin(cameraPitch)*cameraDistance;
+ const desired=new THREE.Vector3(creature.position.x+Math.sin(cameraYaw)*horizontal,targetY+vertical,creature.position.z+Math.cos(cameraYaw)*horizontal);
+ camera.position.lerp(desired,1-Math.exp(-5.0*dt));camera.lookAt(cameraTarget);
+ const near=nearestTree();if(!climbing){climbButton.style.opacity=near?'1':'.55';climbButton.innerHTML=near?'ESCALAR<small>árvore</small>':'ESCALAR<small>aproxime</small>';}
+ renderer.render(scene,camera)}animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))});
+setTimeout(()=>document.querySelector('#loading').classList.add('hide'),700);
+</script>
+</body></html>
